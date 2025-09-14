@@ -8,9 +8,9 @@ export interface TechNodeData {
   description: string;
   category: string;
   status: 'historical' | 'current' | 'future';
-  year?: number;
+  year?: number | null;
   dependencies: string[];
-  icon?: string;
+  icon?: string | null;
 }
 
 interface TechNodeProps {

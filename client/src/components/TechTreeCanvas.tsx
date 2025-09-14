@@ -14,7 +14,9 @@ import {
   Controls,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { useQuery } from '@tanstack/react-query';
 import TechNode, { type TechNodeData } from './TechNode';
+import type { TechnologyWithDependencies } from '@shared/schema';
 
 const nodeTypes = {
   techNode: TechNode,
@@ -35,8 +37,43 @@ export default function TechTreeCanvas({
   currentYear,
   onNodeClick
 }: TechTreeCanvasProps) {
-  // todo: remove mock functionality - replace with real data
-  const generateMockNodes = (): Node[] => {
+  // Fetch technologies from API
+  const { data: technologies = [], isLoading } = useQuery({
+    queryKey: ['/api/technologies'],
+  });
+
+  // Convert database technologies to TechNodeData format
+  const convertToTechNodeData = (tech: TechnologyWithDependencies): TechNodeData => ({
+    id: tech.id,
+    title: tech.title,
+    description: tech.description,
+    category: tech.category,
+    status: tech.status as 'historical' | 'current' | 'future',
+    year: tech.year,
+    dependencies: tech.dependencies,
+    icon: tech.icon
+  });
+
+  // Generate nodes from real data
+  const generateNodes = (): Node<TechNodeData>[] => {
+    if (!technologies.length) {
+      // Fallback to mock data if no technologies exist yet
+      return generateMockNodes();
+    }
+
+    return technologies.map((tech: TechnologyWithDependencies, index: number) => ({
+      id: tech.id,
+      type: 'techNode',
+      position: { 
+        x: (index % 4) * 300 + 100, 
+        y: Math.floor(index / 4) * 200 + 100 
+      },
+      data: convertToTechNodeData(tech),
+    }));
+  };
+
+  // Fallback mock data for initial setup
+  const generateMockNodes = (): Node<TechNodeData>[] => {
     const technologies = [
       {
         id: '1',
@@ -171,33 +208,38 @@ export default function TechTreeCanvas({
     }));
   };
 
-  const generateMockEdges = (): Edge[] => {
-    const dependencies = [
-      { from: '2', to: '1' },
-      { from: '3', to: '2' },
-      { from: '4', to: '3' },
-      { from: '5', to: '1' },
-      { from: '6', to: '5' },
-      { from: '7', to: '6' },
-      { from: '8', to: '6' },
-      { from: '9', to: '8' },
-      { from: '10', to: '9' },
-      { from: '11', to: '6' },
-      { from: '12', to: '11' }
-    ];
+  const generateEdges = (): Edge[] => {
+    const allNodes = generateNodes();
+    const edges: Edge[] = [];
 
-    return dependencies.map((dep, index) => ({
-      id: `e${dep.from}-${dep.to}`,
-      source: dep.to,
-      target: dep.from,
-      type: 'smoothstep',
-      animated: true,
-      style: { stroke: 'hsl(200 30% 40%)', strokeWidth: 2 }
-    }));
+    allNodes.forEach(node => {
+      const techData = node.data as TechNodeData;
+      techData.dependencies.forEach(depId => {
+        const sourceNode = allNodes.find(n => n.data.title === depId || n.data.id === depId);
+        if (sourceNode) {
+          edges.push({
+            id: `e${sourceNode.id}-${node.id}`,
+            source: sourceNode.id,
+            target: node.id,
+            type: 'smoothstep',
+            animated: true,
+            style: { stroke: 'hsl(200 30% 40%)', strokeWidth: 2 }
+          });
+        }
+      });
+    });
+
+    return edges;
   };
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(generateMockNodes());
-  const [edges, setEdges, onEdgesChange] = useEdgesState(generateMockEdges());
+  const [nodes, setNodes, onNodesChange] = useNodesState(generateNodes());
+  const [edges, setEdges, onEdgesChange] = useEdgesState(generateEdges());
+
+  // Update nodes when data changes
+  useEffect(() => {
+    setNodes(generateNodes());
+    setEdges(generateEdges());
+  }, [technologies, setNodes, setEdges]);
 
   const onConnect = useCallback(
     (params: Connection) => setEdges((eds) => addEdge(params, eds)),
@@ -255,6 +297,17 @@ export default function TechTreeCanvas({
     const targetVisible = filteredNodes.some(node => node.id === edge.target);
     return sourceVisible && targetVisible;
   });
+
+  if (isLoading) {
+    return (
+      <div className="h-full w-full bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading technology tree...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full w-full bg-background" data-testid="tech-tree-canvas">
