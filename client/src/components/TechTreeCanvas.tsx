@@ -237,9 +237,11 @@ export default function TechTreeCanvas({
 
   // Update nodes when data changes
   useEffect(() => {
-    setNodes(generateNodes());
-    setEdges(generateEdges());
-  }, [technologies, setNodes, setEdges]);
+    const newNodes = generateNodes();
+    const newEdges = generateEdges();
+    setNodes(newNodes);
+    setEdges(newEdges);
+  }, [technologies]);
 
   const onConnect = useCallback(
     (params: Connection) => setEdges((eds) => addEdge(params, eds)),

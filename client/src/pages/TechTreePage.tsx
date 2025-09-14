@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { useQuery } from '@tanstack/react-query';
 import CategorySidebar from '@/components/CategorySidebar';
 import TechTreeCanvas from '@/components/TechTreeCanvas';
 import TechDetailModal from '@/components/TechDetailModal';
+import TechEditModal from '@/components/TechEditModal';
 import TimelineScrubber from '@/components/TimelineScrubber';
 import ZoomControls from '@/components/ZoomControls';
 import ThemeToggle from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Brain, Target, Users } from 'lucide-react';
+import { Brain, Target, Users, Plus, Edit } from 'lucide-react';
 import type { TechNodeData } from '@/components/TechNode';
+import type { TechnologyWithDependencies } from '@shared/schema';
 
 export default function TechTreePage() {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -18,11 +21,39 @@ export default function TechTreePage() {
   const [currentYear, setCurrentYear] = useState(2024);
   const [isTimelinePlaying, setIsTimelinePlaying] = useState(false);
   const [selectedTech, setSelectedTech] = useState<TechNodeData | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editMode, setEditMode] = useState<'create' | 'edit'>('create');
+
+  // Fetch technologies for edit modal
+  const { data: technologies = [] } = useQuery({
+    queryKey: ['/api/technologies'],
+  });
 
   const handleNodeClick = (nodeData: TechNodeData) => {
     setSelectedTech(nodeData);
-    setIsModalOpen(true);
+    setIsDetailModalOpen(true);
+  };
+
+  const handleEditTech = (tech?: TechnologyWithDependencies) => {
+    if (tech) {
+      // Convert TechnologyWithDependencies to TechNodeData for consistency
+      setSelectedTech({
+        id: tech.id,
+        title: tech.title,
+        description: tech.description,
+        category: tech.category,
+        status: tech.status as 'historical' | 'current' | 'future',
+        year: tech.year,
+        dependencies: tech.dependencies,
+        icon: tech.icon
+      });
+      setEditMode('edit');
+    } else {
+      setSelectedTech(null);
+      setEditMode('create');
+    }
+    setIsEditModalOpen(true);
   };
 
   const handleTimelinePlayPause = () => {
@@ -104,8 +135,21 @@ export default function TechTreePage() {
                     {stats.planned} Planned
                   </Badge>
                 </div>
-                
-                <ThemeToggle />
+
+                {/* Action Buttons */}
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleEditTech()}
+                    data-testid="button-add-tech"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Technology
+                  </Button>
+                  
+                  <ThemeToggle />
+                </div>
               </div>
             </header>
 
@@ -157,9 +201,19 @@ export default function TechTreePage() {
 
       {/* Tech Detail Modal */}
       <TechDetailModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        isOpen={isDetailModalOpen}
+        onClose={() => setIsDetailModalOpen(false)}
         techData={selectedTech}
+      />
+
+      {/* Tech Edit Modal */}
+      <TechEditModal
+        isOpen={isEditModalOpen}
+        onClose={() => setIsEditModalOpen(false)}
+        techData={editMode === 'edit' && selectedTech ? 
+          technologies.find((t: TechnologyWithDependencies) => t.id === selectedTech.id) : null}
+        availableTechs={technologies}
+        mode={editMode}
       />
     </div>
   );
